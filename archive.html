@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="lv" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Arhīvs — DienaGrāmata</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script>
+    // Quick inline execution to prevent theme flicker
+    const savedTheme = localStorage.getItem('dg_theme') || 'dark';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+  </script>
+</head>
+<body>
+
+  <header class="app-header glass-panel">
+    <a href="calendar.html" class="logo-section">
+      <span class="logo-icon">📖</span>
+      <span class="logo-text">DienaGrāmata</span>
+    </a>
+    <div class="header-controls">
+      <div id="user-badge" class="user-profile-badge">
+        <img id="user-photo" src="" alt="Avatar" class="user-avatar">
+        <span id="user-name" style="font-weight: 500;">...</span>
+      </div>
+      <button id="theme-toggle" class="icon-btn" aria-label="Pārslēgt tēmu">
+        <i class="fas fa-moon"></i>
+      </button>
+      <button id="logout-header-btn" class="icon-btn" title="Iziet">
+        <i class="fas fa-sign-out-alt"></i>
+      </button>
+    </div>
+  </header>
+
+  <main class="app-container wide">
+    <div class="glass-panel">
+      <h2 style="font-family: 'Outfit', sans-serif; font-size: 1.5rem; margin-bottom: 1rem;">
+        <i class="fas fa-box-archive" style="color: var(--primary-color);"></i> Atmiņu arhīvs
+      </h2>
+
+      <!-- Search Box -->
+      <div class="archive-search-box">
+        <div class="form-input" style="flex-grow: 1; display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem;">
+          <i class="fas fa-search" style="color: var(--text-muted);"></i>
+          <input type="text" id="search-input" placeholder="Meklēt pēc virsraksta, apraksta vai vietas..." style="background:transparent; border:none; outline:none; color:inherit; width: 100%; font-size: 0.95rem;">
+        </div>
+      </div>
+
+      <!-- Tag Cloud filters -->
+      <div style="margin-bottom: 1.25rem;">
+        <h4 style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; margin-bottom: 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Filtri pēc tagiem:</h4>
+        <div class="tag-cloud-panel" id="tag-cloud">
+          <!-- Unique active tags will be dynamically added here -->
+        </div>
+      </div>
+
+      <!-- Accordion listings -->
+      <div id="archive-listings-container" style="display: flex; flex-direction: column; gap: 0.75rem;">
+        <!-- Injected grouped month accordions go here -->
+      </div>
+    </div>
+  </main>
+
+  <!-- Bottom Navigation Bar -->
+  <nav class="bottom-nav">
+    <a href="add-entry.html" class="nav-item">
+      <span class="nav-emoji">📓</span>
+      <span>Jauns ieraksts</span>
+    </a>
+    <a href="calendar.html" class="nav-item">
+      <span class="nav-emoji">📅</span>
+      <span>Kalendārs</span>
+    </a>
+    <a href="archive.html" class="nav-item active">
+      <span class="nav-emoji">📁</span>
+      <span>Arhīvs</span>
+    </a>
+  </nav>
+
+  <script type="module">
+    import { onAuthStateChange, logout } from "./auth.js";
+    import { getAllEntries } from "./db.js";
+
+    let currentUser = null;
+    let allRawEntries = []; // Cache of raw entries
+    let activeFilterTag = null; // Active tag filter if clicked
+
+    // Theme Toggle Functionality
+    const themeToggleBtn = document.getElementById("theme-toggle");
+    const themeIcon = themeToggleBtn.querySelector("i");
+    
+    function updateThemeUI(theme) {
+      themeIcon.className = theme === "light" ? "fas fa-sun" : "fas fa-moon";
+    }
+
+    updateThemeUI(localStorage.getItem('dg_theme') || 'dark');
+
+    themeToggleBtn.addEventListener("click", () => {
+      const currentTheme = document.documentElement.getAttribute("data-theme");
+      const newTheme = currentTheme === "light" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", newTheme);
+      localStorage.setItem("dg_theme", newTheme);
+      updateThemeUI(newTheme);
+    });
+
+    // Authenticate and load Archive
+    onAuthStateChange(async (user) => {
+      if (!user) {
+        window.location.href = "index.html";
+      } else {
+        currentUser = user;
+        document.getElementById("user-name").textContent = user.displayName ? user.displayName.split(" ")[0] : "Lietotājs";
+        document.getElementById("user-photo").src = user.photoURL || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80";
+
+        document.getElementById("logout-header-btn").addEventListener("click", (e) => {
+          e.preventDefault();
+          if(confirm("Vai tiešām vēlaties izrakstīties?")) {
+            logout();
+          }
+        });
+
+        await loadArchiveData();
+      }
+    });
+
+    // Load data
+    async function loadArchiveData() {
+      if (!currentUser) return;
+
+      const container = document.getElementById("archive-listings-container");
+      container.innerHTML = '<div style="text-align: center; padding: 3rem;"><i class="fas fa-spinner fa-spin fa-2x" style="color: var(--primary-color);"></i></div>';
+
+      try {
+        allRawEntries = await getAllEntries(currentUser.uid);
+        
+        // Build Tag Cloud Filters
+        buildTagCloud();
+
+        // Perform Initial Render
+        filterAndRender();
+
+        // Bind search input to filter reactively
+        document.getElementById("search-input").addEventListener("input", filterAndRender);
+
+      } catch (err) {
+        console.error("Load archive data error:", err);
+        container.innerHTML = '<div style="text-align: center; color: var(--danger); padding: 3rem;"><i class="fas fa-exclamation-triangle fa-2x"></i> <p style="margin-top:0.5rem;">Kļūda ielādējot arhīva datus.</p></div>';
+      }
+    }
+
+    // Build the tag filters cloud automatically based on actual tags in use
+    function buildTagCloud() {
+      const tagCloud = document.getElementById("tag-cloud");
+      tagCloud.innerHTML = "";
+
+      // Gather distinct tags used
+      const tagsInUse = new Set();
+      allRawEntries.forEach(entry => {
+        if (entry.tags && Array.isArray(entry.tags)) {
+          entry.tags.forEach(t => tagsInUse.add(t));
+        }
+      });
+
+      if (tagsInUse.size === 0) {
+        tagCloud.innerHTML = '<span style="color: var(--text-dimmed); font-size: 0.8rem;">Nav atrasts neviens tags.</span>';
+        return;
+      }
+
+      tagsInUse.forEach(tag => {
+        const tagBadge = document.createElement("span");
+        tagBadge.className = "tag-cloud-item";
+        tagBadge.textContent = tag;
+        
+        tagBadge.addEventListener("click", () => {
+          if (activeFilterTag === tag) {
+            // Deselect
+            activeFilterTag = null;
+            tagBadge.classList.remove("active");
+          } else {
+            // Select new
+            const activeItems = tagCloud.querySelectorAll(".tag-cloud-item.active");
+            activeItems.forEach(i => i.classList.remove("active"));
+            activeFilterTag = tag;
+            tagBadge.classList.add("active");
+          }
+          filterAndRender();
+        });
+
+        tagCloud.appendChild(tagBadge);
+      });
+    }
+
+    // Filter engine
+    function filterAndRender() {
+      const queryStr = document.getElementById("search-input").value.toLowerCase().trim();
+      
+      const filtered = allRawEntries.filter(entry => {
+        // 1. Tag filter
+        if (activeFilterTag && (!entry.tags || !entry.tags.includes(activeFilterTag))) {
+          return false;
+        }
+
+        // 2. Text Search filter
+        if (queryStr) {
+          const matchTitle = entry.title && entry.title.toLowerCase().includes(queryStr);
+          const matchDesc = entry.description && entry.description.toLowerCase().includes(queryStr);
+          const matchLoc = entry.location && entry.location.toLowerCase().includes(queryStr);
+          const matchTag = entry.tags && entry.tags.some(t => t.toLowerCase().includes(queryStr));
+          
+          return matchTitle || matchDesc || matchLoc || matchTag;
+        }
+
+        return true;
+      });
+
+      renderGroupedAccordions(filtered);
+    }
+
+    // Grouping & Rendering engine
+    function renderGroupedAccordions(entries) {
+      const container = document.getElementById("archive-listings-container");
+      container.innerHTML = "";
+
+      if (entries.length === 0) {
+        container.innerHTML = `
+          <div style="text-align: center; color: var(--text-muted); padding: 3rem;">
+            <i class="fas fa-magnifying-glass fa-2x" style="opacity: 0.4; margin-bottom: 0.5rem;"></i>
+            <p>Nekas netika atrasts. Mēģiniet citus atslēgvārdus!</p>
+          </div>
+        `;
+        return;
+      }
+
+      // Group by year and month
+      const grouped = {};
+      const latvianMonthNames = [
+        "Janvāris", "Februāris", "Marts", "Aprīlis", "Maijs", "Jūnijs",
+        "Jūlijs", "Augusts", "Septembris", "Oktobris", "Novembris", "Decembris"
+      ];
+
+      entries.forEach(entry => {
+        // entry.date is YYYY.MM.DD
+        const parts = entry.date.split(".");
+        const year = parts[0];
+        const monthIdx = parseInt(parts[1]) - 1;
+        const key = `${year}.${parts[1]}`; // e.g. "2026.05"
+
+        if (!grouped[key]) {
+          grouped[key] = {
+            title: `${latvianMonthNames[monthIdx]} ${year}`,
+            list: []
+          };
+        }
+        grouped[key].list.push(entry);
+      });
+
+      // Render monthly accordions in descending order (newest first)
+      const sortedKeys = Object.keys(grouped).sort((a, b) => b.localeCompare(a));
+
+      sortedKeys.forEach((key, index) => {
+        const group = grouped[key];
+        const accordionItem = document.createElement("div");
+        accordionItem.className = "accordion-item";
+        
+        // Auto expand the first accordion, or expand all if search query is active!
+        const queryStr = document.getElementById("search-input").value;
+        const shouldBeOpen = (index === 0 || queryStr.length > 0 || activeFilterTag !== null);
+
+        if (shouldBeOpen) {
+          accordionItem.classList.add("open");
+        }
+
+        accordionItem.innerHTML = `
+          <div class="accordion-header">
+            <span class="accordion-title">
+              <i class="far fa-folder-open" style="color: var(--primary-color);"></i> ${group.title}
+              <span class="accordion-count">${group.list.length}</span>
+            </span>
+            <i class="fas fa-chevron-down accordion-icon"></i>
+          </div>
+          <div class="accordion-content">
+            <div class="archive-list">
+              <!-- entries inject here -->
+            </div>
+          </div>
+        `;
+
+        const listContainer = accordionItem.querySelector(".archive-list");
+
+        // Latvian month day mapper e.g. "21. maijs"
+        const monthsShort = [
+          "jan", "feb", "mar", "apr", "mai", "jūn", "jūl", "aug", "sep", "okt", "nov", "dec"
+        ];
+
+        group.list.forEach(entry => {
+          const dayParts = entry.date.split(".");
+          const dayNum = parseInt(dayParts[2]);
+          const monthIdx = parseInt(dayParts[1]) - 1;
+          const displayDay = `${dayNum}. ${monthsShort[monthIdx]}`;
+
+          const entryLink = document.createElement("a");
+          entryLink.className = "archive-entry-item";
+          entryLink.href = `day.html?date=${entry.date}`;
+          entryLink.innerHTML = `
+            <div class="archive-entry-left">
+              <span class="archive-entry-date">${displayDay} (${entry.timeOfDay})</span>
+              <span class="archive-entry-title">${entry.title}</span>
+            </div>
+            <div class="archive-entry-right">
+              <span style="font-size: 1.1rem;">${entry.emotion || ''}</span>
+              <i class="fas fa-chevron-right" style="font-size: 0.8rem; color: var(--text-dimmed);"></i>
+            </div>
+          `;
+
+          listContainer.appendChild(entryLink);
+        });
+
+        // Click to expand/collapse toggle
+        accordionItem.querySelector(".accordion-header").addEventListener("click", () => {
+          accordionItem.classList.toggle("open");
+        });
+
+        container.appendChild(accordionItem);
+      });
+    }
+  </script>
+</body>
+</html>

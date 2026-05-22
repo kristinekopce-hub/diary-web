@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="lv" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jauns Ieraksts — DienaGrāmata</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script>
+    // Quick inline execution to prevent theme flicker
+    const savedTheme = localStorage.getItem('dg_theme') || 'dark';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+  </script>
+</head>
+<body>
+
+  <header class="app-header glass-panel">
+    <a href="calendar.html" class="logo-section">
+      <span class="logo-icon">📖</span>
+      <span class="logo-text">DienaGrāmata</span>
+    </a>
+    <div class="header-controls">
+      <div id="user-badge" class="user-profile-badge">
+        <img id="user-photo" src="" alt="Avatar" class="user-avatar">
+        <span id="user-name" style="font-weight: 500;">...</span>
+      </div>
+      <button id="theme-toggle" class="icon-btn" aria-label="Pārslēgt tēmu">
+        <i class="fas fa-moon"></i>
+      </button>
+      <button id="logout-header-btn" class="icon-btn" title="Iziet">
+        <i class="fas fa-sign-out-alt"></i>
+      </button>
+    </div>
+  </header>
+
+  <main class="app-container">
+    <div class="glass-panel">
+      <h2 id="form-heading" style="font-family: 'Outfit', sans-serif; font-size: 1.5rem; margin-bottom: 1.25rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem;">
+        <i class="fas fa-feather" style="color: var(--primary-color);"></i> Jauns ieraksts
+      </h2>
+
+      <form id="entry-form">
+        <!-- Date indicator (readonly or custom input) -->
+        <div class="form-group">
+          <label for="entry-date">Datums</label>
+          <input type="text" id="entry-date" class="form-input" placeholder="GGGG.MM.DD" required>
+        </div>
+
+        <!-- 1. Time of Day (Segments) -->
+        <div class="form-group">
+          <label>Dienas laiks</label>
+          <div class="time-segments">
+            <label class="time-segment-option">
+              <input type="radio" name="timeOfDay" value="rīts" checked>
+              <span class="time-segment-label">🌅 Rīts</span>
+            </label>
+            <label class="time-segment-option">
+              <input type="radio" name="timeOfDay" value="diena">
+              <span class="time-segment-label">☀️ Diena</span>
+            </label>
+            <label class="time-segment-option">
+              <input type="radio" name="timeOfDay" value="vakars">
+              <span class="time-segment-label">🌙 Vakars</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 2. Title -->
+        <div class="form-group">
+          <label for="entry-title">Virsraksts (obligāts)</label>
+          <input type="text" id="entry-title" class="form-input" placeholder="Par ko ir šis stāsts?" required>
+        </div>
+
+        <!-- 3. Description -->
+        <div class="form-group">
+          <label for="entry-description">Apraksts</label>
+          <textarea id="entry-description" class="form-input" placeholder="Izpaud savas domas šeit..."></textarea>
+        </div>
+
+        <!-- 4. Location -->
+        <div class="form-group">
+          <label for="entry-location">Atrašanās vieta</label>
+          <div class="input-with-action">
+            <input type="text" id="entry-location" class="form-input" placeholder="Piem. Mežaparks, Rīga">
+            <button type="button" id="geolocation-btn" class="input-action-btn" title="Meklēt pašreizējo vietu">
+              <i class="fas fa-location-crosshairs"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- 5. Weather -->
+        <div class="form-group">
+          <label for="entry-weather">Laika apstākļi</label>
+          <div class="input-with-action">
+            <input type="text" id="entry-weather" class="form-input" placeholder="Piem. Saulains, +18°C">
+            <button type="button" id="weather-btn" class="input-action-btn" title="Auto-aizpildīt laika apstākļus">
+              <i class="fas fa-cloud-sun"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- 6. Emotion Picker Grid -->
+        <div class="form-group">
+          <label>Kā Tu jūties?</label>
+          <div class="emoji-picker-grid">
+            <label class="emoji-btn-option">
+              <input type="radio" name="emotion" value="😊" checked>
+              <span class="emoji-btn-label">😊<span>Laimīgs</span></span>
+            </label>
+            <label class="emoji-btn-option">
+              <input type="radio" name="emotion" value="😢">
+              <span class="emoji-btn-label">😢<span>Skumjš</span></span>
+            </label>
+            <label class="emoji-btn-option">
+              <input type="radio" name="emotion" value="😡">
+              <span class="emoji-btn-label">😡<span>Dusmīgs</span></span>
+            </label>
+            <label class="emoji-btn-option">
+              <input type="radio" name="emotion" value="😰">
+              <span class="emoji-btn-label">😰<span>Stresains</span></span>
+            </label>
+            <label class="emoji-btn-option">
+              <input type="radio" name="emotion" value="😴">
+              <span class="emoji-btn-label">😴<span>Noguris</span></span>
+            </label>
+            <label class="emoji-btn-option">
+              <input type="radio" name="emotion" value="🤩">
+              <span class="emoji-btn-label">🤩<span>Sajūsmā</span></span>
+            </label>
+            <label class="emoji-btn-option">
+              <input type="radio" name="emotion" value="😌">
+              <span class="emoji-btn-label">😌<span>Mierīgs</span></span>
+            </label>
+            <label class="emoji-btn-option">
+              <input type="radio" name="emotion" value="🤒">
+              <span class="emoji-btn-label">🤒<span>Slims</span></span>
+            </label>
+            <label class="emoji-btn-option">
+              <input type="radio" name="emotion" value="🥳">
+              <span class="emoji-btn-label">🥳<span>Priecīgs</span></span>
+            </label>
+            <label class="emoji-btn-option">
+              <input type="radio" name="emotion" value="❤️">
+              <span class="emoji-btn-label">❤️<span>Mīlošs</span></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 7. Tags Badges -->
+        <div class="form-group">
+          <label>Tagi</label>
+          <div class="tags-options-grid">
+            <label class="tag-checkbox-option">
+              <input type="checkbox" name="tags" value="💼 Darbs">
+              <span class="tag-checkbox-label">💼 Darbs</span>
+            </label>
+            <label class="tag-checkbox-option">
+              <input type="checkbox" name="tags" value="🏃 Sports">
+              <span class="tag-checkbox-label">🏃 Sports</span>
+            </label>
+            <label class="tag-checkbox-option">
+              <input type="checkbox" name="tags" value="✈️ Ceļojums">
+              <span class="tag-checkbox-label">✈️ Ceļojums</span>
+            </label>
+            <label class="tag-checkbox-option">
+              <input type="checkbox" name="tags" value="👨‍👩‍👧 Ģimene">
+              <span class="tag-checkbox-label">👨‍👩‍👧 Ģimene</span>
+            </label>
+            <label class="tag-checkbox-option">
+              <input type="checkbox" name="tags" value="🏷️ Cits">
+              <span class="tag-checkbox-label">🏷️ Cits</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 8. Image Upload Drag-and-Drop Area -->
+        <div class="form-group">
+          <label>Fotoattēli</label>
+          <div class="upload-zone" id="drag-drop-zone">
+            <i class="fas fa-images upload-zone-icon"></i>
+            <p class="upload-zone-text">Ievelc attēlus šeit vai <strong>noklikšķini</strong>, lai atlasītu</p>
+            <input type="file" id="file-selector" accept="image/*" multiple>
+          </div>
+          <!-- thumbnail preview wrapper -->
+          <div class="upload-preview-container" id="preview-tray"></div>
+        </div>
+
+        <!-- Submit buttons -->
+        <div class="form-actions">
+          <button type="button" id="cancel-btn" class="btn btn-secondary">Atcelt</button>
+          <button type="submit" id="submit-btn" class="btn btn-primary">Saglabāt</button>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <!-- Global Toast Alerts -->
+  <div id="toast-notification" class="toast" role="alert">
+    <i id="toast-icon" class="fas"></i>
+    <span id="toast-message"></span>
+  </div>
+
+  <!-- Bottom Navigation Bar -->
+  <nav class="bottom-nav">
+    <a href="add-entry.html" class="nav-item active">
+      <span class="nav-emoji">📓</span>
+      <span>Jauns ieraksts</span>
+    </a>
+    <a href="calendar.html" class="nav-item">
+      <span class="nav-emoji">📅</span>
+      <span>Kalendārs</span>
+    </a>
+    <a href="archive.html" class="nav-item">
+      <span class="nav-emoji">📁</span>
+      <span>Arhīvs</span>
+    </a>
+  </nav>
+
+  <script type="module">
+    import { onAuthStateChange, logout } from "./auth.js";
+    import { addEntry, updateEntry, getEntryById } from "./db.js";
+    import { uploadPhotos } from "./storage.js";
+
+    let currentUser = null;
+    let editModeEntryId = null; // Stays null if in "Create mode"
+    let currentExistingPhotos = []; // Keep track of uploaded photos in edit mode
+    
+    // File queue to upload on submit
+    let selectedFilesQueue = [];
+
+    // Theme Toggle System
+    const themeToggleBtn = document.getElementById("theme-toggle");
+    const themeIcon = themeToggleBtn.querySelector("i");
+    
+    function updateThemeUI(theme) {
+      themeIcon.className = theme === "light" ? "fas fa-sun" : "fas fa-moon";
+    }
+
+    updateThemeUI(localStorage.getItem('dg_theme') || 'dark');
+
+    themeToggleBtn.addEventListener("click", () => {
+      const currentTheme = document.documentElement.getAttribute("data-theme");
+      const newTheme = currentTheme === "light" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", newTheme);
+      localStorage.setItem("dg_theme", newTheme);
+      updateThemeUI(newTheme);
+    });
+
+    // Toast Notification helper
+    function showToast(message, type = "success") {
+      const toast = document.getElementById("toast-notification");
+      const icon = document.getElementById("toast-icon");
+      const msg = document.getElementById("toast-message");
+
+      toast.className = `toast show ${type}`;
+      msg.textContent = message;
+
+      if (type === "success") icon.className = "fas fa-check-circle";
+      else if (type === "error") icon.className = "fas fa-exclamation-circle";
+      else icon.className = "fas fa-info-circle";
+
+      setTimeout(() => {
+        toast.classList.remove("show");
+      }, 3500);
+    }
+
+    // Geolocation API Autofill
+    const locationInput = document.getElementById("entry-location");
+    document.getElementById("geolocation-btn").addEventListener("click", () => {
+      if (!navigator.geolocation) {
+        showToast("Ģeolokācija nav pieejama pārlūkā.", "info");
+        return;
+      }
+      
+      locationInput.placeholder = "Meklē atrašanās vietu...";
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          const lat = position.coords.latitude.toFixed(4);
+          const lon = position.coords.longitude.toFixed(4);
+          locationInput.value = `Rīga (GPS: ${lat}, ${lon})`;
+          showToast("Koordinātas noteiktas!", "success");
+        },
+        (error) => {
+          locationInput.value = "Rīga, Latvija"; // elegant mock fallback
+          showToast("Neizdevās noteikt precīzu vietu, lieto noklusēto.", "info");
+        }
+      );
+    });
+
+    // Weather autofill helper
+    const weatherInput = document.getElementById("entry-weather");
+    document.getElementById("weather-btn").addEventListener("click", () => {
+      const activeSegment = document.querySelector('input[name="timeOfDay"]:checked').value;
+      
+      let mockWeather = "Saulains, +21°C";
+      if (activeSegment === "rīts") mockWeather = "Spilgts rīts, +14°C";
+      else if (activeSegment === "vakars") mockWeather = "Skaidras debesis, +16°C";
+
+      weatherInput.value = mockWeather;
+      showToast("Laika ziņas ielādētas!", "success");
+    });
+
+    // Populate date fields based on parameters
+    const urlParams = new URLSearchParams(window.location.search);
+    const dateParam = urlParams.get("date");
+    const editParam = urlParams.get("edit");
+    const dateField = document.getElementById("entry-date");
+
+    if (editParam) {
+      editModeEntryId = editParam;
+    } else if (dateParam) {
+      dateField.value = dateParam;
+    } else {
+      const today = new Date();
+      dateField.value = `${today.getFullYear()}.${String(today.getMonth() + 1).padStart(2, '0')}.${String(today.getDate()).padStart(2, '0')}`;
+    }
+
+    // Drag and drop events logic
+    const dropZone = document.getElementById("drag-drop-zone");
+    const fileSelector = document.getElementById("file-selector");
+    const previewTray = document.getElementById("preview-tray");
+
+    function renderPreviews() {
+      previewTray.innerHTML = "";
+
+      // 1. Show existing photos first (in edit mode)
+      currentExistingPhotos.forEach((src, idx) => {
+        const wrap = document.createElement("div");
+        wrap.className = "preview-thumbnail-wrapper";
+        wrap.innerHTML = `
+          <img src="${src}" class="preview-thumbnail" alt="Saglabātā bilde">
+          <button type="button" class="remove-preview-btn" data-existing-idx="${idx}">&times;</button>
+        `;
+        wrap.querySelector("button").addEventListener("click", () => {
+          currentExistingPhotos.splice(idx, 1);
+          renderPreviews();
+        });
+        previewTray.appendChild(wrap);
+      });
+
+      // 2. Show newly added files in queue
+      selectedFilesQueue.forEach((file, idx) => {
+        const wrap = document.createElement("div");
+        wrap.className = "preview-thumbnail-wrapper";
+        
+        const img = document.createElement("img");
+        img.className = "preview-thumbnail";
+        
+        const reader = new FileReader();
+        reader.onload = (e) => { img.src = e.target.result; };
+        reader.readAsDataURL(file);
+
+        wrap.appendChild(img);
+        
+        const closeBtn = document.createElement("button");
+        closeBtn.type = "button";
+        closeBtn.className = "remove-preview-btn";
+        closeBtn.innerHTML = "&times;";
+        closeBtn.addEventListener("click", () => {
+          selectedFilesQueue.splice(idx, 1);
+          renderPreviews();
+        });
+
+        wrap.appendChild(closeBtn);
+        previewTray.appendChild(wrap);
+      });
+    }
+
+    fileSelector.addEventListener("change", (e) => {
+      const files = Array.from(e.target.files);
+      selectedFilesQueue = selectedFilesQueue.concat(files);
+      renderPreviews();
+    });
+
+    // Drag-over styling
+    dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropZone.classList.add("dragover");
+    });
+
+    dropZone.addEventListener("dragleave", () => {
+      dropZone.classList.remove("dragover");
+    });
+
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+      if (e.dataTransfer.files.length > 0) {
+        const files = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith("image/"));
+        selectedFilesQueue = selectedFilesQueue.concat(files);
+        renderPreviews();
+      }
+    });
+
+    // Authenticate and load edit fields if necessary
+    onAuthStateChange(async (user) => {
+      if (!user) {
+        window.location.href = "index.html";
+      } else {
+        currentUser = user;
+        document.getElementById("user-name").textContent = user.displayName ? user.displayName.split(" ")[0] : "Lietotājs";
+        document.getElementById("user-photo").src = user.photoURL || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80";
+
+        if (editModeEntryId) {
+          await setupEditMode();
+        }
+      }
+    });
+
+    document.getElementById("logout-header-btn").addEventListener("click", (e) => {
+      e.preventDefault();
+      if(confirm("Vai tiešām vēlaties izrakstīties?")) {
+        logout();
+      }
+    });
+
+    // Prepopulate form in Edit Mode
+    async function setupEditMode() {
+      document.getElementById("form-heading").innerHTML = `<i class="fas fa-edit" style="color: var(--primary-color);"></i> Labot ierakstu`;
+      document.getElementById("submit-btn").textContent = "Saglabāt izmaiņas";
+
+      try {
+        const entry = await getEntryById(editModeEntryId);
+        if (!entry) {
+          showToast("Ieraksts netika atrasts!", "error");
+          setTimeout(() => window.location.href = "calendar.html", 1500);
+          return;
+        }
+
+        // Fill Form
+        dateField.value = entry.date;
+        document.getElementById("entry-title").value = entry.title;
+        document.getElementById("entry-description").value = entry.description || "";
+        document.getElementById("entry-location").value = entry.location || "";
+        document.getElementById("entry-weather").value = entry.weather || "";
+
+        // Fill Time Segment Radio
+        const timeRadio = document.querySelector(`input[name="timeOfDay"][value="${entry.timeOfDay}"]`);
+        if (timeRadio) timeRadio.checked = true;
+
+        // Fill Emotion Radio
+        const emotionRadio = document.querySelector(`input[name="emotion"][value="${entry.emotion}"]`);
+        if (emotionRadio) emotionRadio.checked = true;
+
+        // Fill Tag Checkboxes
+        if (entry.tags) {
+          entry.tags.forEach(tag => {
+            const chk = document.querySelector(`input[name="tags"][value="${tag}"]`);
+            if (chk) chk.checked = true;
+          });
+        }
+
+        // Keep track of existing photos
+        if (entry.photos) {
+          currentExistingPhotos = [...entry.photos];
+        }
+
+        renderPreviews();
+
+      } catch (err) {
+        console.error("Setup Edit Mode failed:", err);
+        showToast("Neizdevās ielādēt ieraksta datus labošanai.", "error");
+      }
+    }
+
+    // Cancel Button logic
+    document.getElementById("cancel-btn").addEventListener("click", () => {
+      window.location.href = `day.html?date=${dateField.value}`;
+    });
+
+    // Form Submission
+    const entryForm = document.getElementById("entry-form");
+    entryForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      
+      const submitBtn = document.getElementById("submit-btn");
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saglabā...';
+
+      try {
+        const title = document.getElementById("entry-title").value.trim();
+        const description = document.getElementById("entry-description").value.trim();
+        const location = document.getElementById("entry-location").value.trim();
+        const weather = document.getElementById("entry-weather").value.trim();
+        const date = document.getElementById("entry-date").value.trim();
+        
+        const timeOfDay = document.querySelector('input[name="timeOfDay"]:checked').value;
+        const emotion = document.querySelector('input[name="emotion"]:checked').value;
+
+        // Gather checked tags
+        const tags = Array.from(document.querySelectorAll('input[name="tags"]:checked')).map(chk => chk.value);
+
+        if (!title) {
+          showToast("Virsraksts ir obligāts!", "error");
+          submitBtn.disabled = false;
+          submitBtn.textContent = editModeEntryId ? "Saglabāt izmaiņas" : "Saglabāt";
+          return;
+        }
+
+        // Verify date format YYYY.MM.DD
+        if (!/^\d{4}\.\d{2}\.\d{2}$/.test(date)) {
+          showToast("Datuma formātam jābūt GGGG.MM.DD!", "error");
+          submitBtn.disabled = false;
+          submitBtn.textContent = editModeEntryId ? "Saglabāt izmaiņas" : "Saglabāt";
+          return;
+        }
+
+        // 1. Process files queue (Upload to Storage or convert base64)
+        showToast("Augšupielādē fotoattēlus...", "info");
+        const newPhotoUrls = await uploadPhotos(selectedFilesQueue, currentUser.uid);
+
+        // 2. Merge existing photos with new ones
+        const mergedPhotos = [...currentExistingPhotos, ...newPhotoUrls];
+
+        const diaryEntry = {
+          userId: currentUser.uid,
+          date: date,
+          timeOfDay: timeOfDay,
+          title: title,
+          description: description,
+          weather: weather,
+          location: location,
+          emotion: emotion,
+          tags: tags,
+          photos: mergedPhotos
+        };
+
+        if (editModeEntryId) {
+          // Edit Mode
+          await updateEntry(editModeEntryId, diaryEntry);
+          showToast("Ieraksts veiksmīgi atjaunināts!", "success");
+        } else {
+          // Create Mode
+          await addEntry(diaryEntry);
+          showToast("Jauns notikums veiksmīgi pievienots!", "success");
+        }
+
+        // Redirect back to daily timeline screen
+        setTimeout(() => {
+          window.location.href = `day.html?date=${date}`;
+        }, 1200);
+
+      } catch (err) {
+        console.error("Save entry failure:", err);
+        showToast("Neizdevās saglabāt ierakstu: " + err.message, "error");
+        submitBtn.disabled = false;
+        submitBtn.textContent = editModeEntryId ? "Saglabāt izmaiņas" : "Saglabāt";
+      }
+    });
+  </script>
+</body>
+</html>

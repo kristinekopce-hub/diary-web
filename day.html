@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="lv" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dienas Skats — DienaGrāmata</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script>
+    // Quick inline execution to prevent theme flicker
+    const savedTheme = localStorage.getItem('dg_theme') || 'dark';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+  </script>
+</head>
+<body>
+
+  <header class="app-header glass-panel">
+    <a href="calendar.html" class="logo-section">
+      <span class="logo-icon">📖</span>
+      <span class="logo-text">DienaGrāmata</span>
+    </a>
+    <div class="header-controls">
+      <div id="user-badge" class="user-profile-badge">
+        <img id="user-photo" src="" alt="Avatar" class="user-avatar">
+        <span id="user-name" style="font-weight: 500;">...</span>
+      </div>
+      <button id="theme-toggle" class="icon-btn" aria-label="Pārslēgt tēmu">
+        <i class="fas fa-moon"></i>
+      </button>
+      <button id="logout-header-btn" class="icon-btn" title="Iziet">
+        <i class="fas fa-sign-out-alt"></i>
+      </button>
+    </div>
+  </header>
+
+  <main class="app-container">
+    <div class="day-view-header">
+      <a href="calendar.html" class="btn btn-secondary" style="padding: 0.5rem 1rem; font-size: 0.8rem; float: left; margin-top: 0.5rem;">
+        <i class="fas fa-arrow-left"></i> Atpakaļ
+      </a>
+      <h1 class="day-view-date" id="display-date-title">YYYY.MM.DD</h1>
+      <p class="day-view-subtitle" id="display-date-subtitle">Dienas hronika</p>
+      <div style="clear: both;"></div>
+    </div>
+
+    <!-- Timeline Container -->
+    <div class="timeline-container" id="timeline-wrapper">
+      <!-- Dynamic timeline cards go here -->
+    </div>
+
+    <!-- Add Entry Floating Prompt -->
+    <div style="text-align: center; margin-top: 1.5rem;" id="add-entry-prompt-container">
+      <!-- Injected button to add entry for this day -->
+    </div>
+  </main>
+
+  <!-- Photo Lightbox Structure -->
+  <div id="photo-lightbox" class="lightbox" role="dialog" aria-label="Foto skatītājs">
+    <span class="lightbox-close" id="lightbox-close-btn">&times;</span>
+    <img class="lightbox-content" id="lightbox-img" src="" alt="Palielināts fotoattēls">
+  </div>
+
+  <!-- Bottom Navigation Bar -->
+  <nav class="bottom-nav">
+    <a href="add-entry.html" id="nav-add-link" class="nav-item">
+      <span class="nav-emoji">📓</span>
+      <span>Jauns ieraksts</span>
+    </a>
+    <a href="calendar.html" class="nav-item">
+      <span class="nav-emoji">📅</span>
+      <span>Kalendārs</span>
+    </a>
+    <a href="archive.html" class="nav-item">
+      <span class="nav-emoji">📁</span>
+      <span>Arhīvs</span>
+    </a>
+  </nav>
+
+  <!-- Global Toast for Alerts -->
+  <div id="toast-notification" class="toast" role="alert">
+    <i id="toast-icon" class="fas"></i>
+    <span id="toast-message"></span>
+  </div>
+
+  <script type="module">
+    import { onAuthStateChange, logout } from "./auth.js";
+    import { getEntriesForDate, deleteEntry } from "./db.js";
+
+    let currentUser = null;
+    let targetDateString = ""; // Tracks "YYYY.MM.DD" from URL
+
+    // Theme Toggle Functionality
+    const themeToggleBtn = document.getElementById("theme-toggle");
+    const themeIcon = themeToggleBtn.querySelector("i");
+    
+    function updateThemeUI(theme) {
+      themeIcon.className = theme === "light" ? "fas fa-sun" : "fas fa-moon";
+    }
+
+    updateThemeUI(localStorage.getItem('dg_theme') || 'dark');
+
+    themeToggleBtn.addEventListener("click", () => {
+      const currentTheme = document.documentElement.getAttribute("data-theme");
+      const newTheme = currentTheme === "light" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", newTheme);
+      localStorage.setItem("dg_theme", newTheme);
+      updateThemeUI(newTheme);
+    });
+
+    // Helper: Toast alerts
+    function showToast(message, type = "success") {
+      const toast = document.getElementById("toast-notification");
+      const icon = document.getElementById("toast-icon");
+      const msg = document.getElementById("toast-message");
+
+      toast.className = `toast show ${type}`;
+      msg.textContent = message;
+
+      if (type === "success") icon.className = "fas fa-check-circle";
+      else if (type === "error") icon.className = "fas fa-exclamation-circle";
+      else icon.className = "fas fa-info-circle";
+
+      setTimeout(() => {
+        toast.classList.remove("show");
+      }, 3000);
+    }
+
+    // Lightbox Controls
+    const lightbox = document.getElementById("photo-lightbox");
+    const lightboxImg = document.getElementById("lightbox-img");
+    const lightboxClose = document.getElementById("lightbox-close-btn");
+
+    function openLightbox(src) {
+      lightboxImg.src = src;
+      lightbox.style.display = "flex";
+    }
+
+    lightboxClose.addEventListener("click", () => {
+      lightbox.style.display = "none";
+    });
+
+    lightbox.addEventListener("click", (e) => {
+      if (e.target === lightbox || e.target === lightboxClose) {
+        lightbox.style.display = "none";
+      }
+    });
+
+    // Latvian Date Formatter
+    function formatLatvianDate(dateStr) {
+      const parts = dateStr.split(".");
+      if (parts.length !== 3) return dateStr;
+      
+      const year = parts[0];
+      const month = parseInt(parts[1]);
+      const day = parseInt(parts[2]);
+      
+      const months = [
+        "janvāris", "februāris", "marts", "aprīlis", "maijs", "jūnijs",
+        "jūlijs", "augusts", "septembris", "oktobris", "novembris", "decembris"
+      ];
+      
+      const weekdays = [
+        "Svētdiena", "Pirmdiena", "Otrdiena", "Trešdiena", "Ceturtdiena", "Piektdiena", "Sestdiena"
+      ];
+
+      // Find day of week for the display string
+      const dateObj = new Date(year, month - 1, day);
+      const weekdayName = weekdays[dateObj.getDay()];
+      
+      return `${weekdayName}, ${year}. gada ${day}. ${months[month - 1]}`;
+    }
+
+    // Parse URL parameters
+    const urlParams = new URLSearchParams(window.location.search);
+    const dateParam = urlParams.get("date");
+
+    if (dateParam) {
+      targetDateString = dateParam;
+    } else {
+      // Default to today
+      const today = new Date();
+      targetDateString = `${today.getFullYear()}.${String(today.getMonth() + 1).padStart(2, '0')}.${String(today.getDate()).padStart(2, '0')}`;
+    }
+
+    // Populate titles and dynamic navigation links
+    document.getElementById("display-date-title").textContent = targetDateString;
+    document.getElementById("display-date-subtitle").textContent = formatLatvianDate(targetDateString);
+    
+    // Wire custom dynamic links
+    document.getElementById("nav-add-link").href = `add-entry.html?date=${targetDateString}`;
+    document.getElementById("logout-header-btn").addEventListener("click", (e) => {
+      e.preventDefault();
+      if(confirm("Vai tiešām vēlaties izrakstīties?")) {
+        logout();
+      }
+    });
+
+    // Authenticate and load entries
+    onAuthStateChange((user) => {
+      if (!user) {
+        window.location.href = "index.html";
+      } else {
+        currentUser = user;
+        document.getElementById("user-name").textContent = user.displayName ? user.displayName.split(" ")[0] : "Lietotājs";
+        document.getElementById("user-photo").src = user.photoURL || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80";
+        
+        loadDayTimeline();
+      }
+    });
+
+    async function loadDayTimeline() {
+      if (!currentUser) return;
+
+      const timelineWrapper = document.getElementById("timeline-wrapper");
+      const addPromptContainer = document.getElementById("add-entry-prompt-container");
+
+      timelineWrapper.innerHTML = '<div style="text-align: center; padding: 3rem;"><i class="fas fa-spinner fa-spin fa-2x" style="color: var(--primary-color);"></i></div>';
+      addPromptContainer.innerHTML = "";
+
+      try {
+        const dayEntries = await getEntriesForDate(currentUser.uid, targetDateString);
+
+        if (dayEntries.length === 0) {
+          // Empty State Layout
+          timelineWrapper.innerHTML = `
+            <div class="empty-day-state glass-panel">
+              <i class="fas fa-feather-pointed"></i>
+              <h3 style="font-family: 'Outfit', sans-serif; font-size: 1.25rem;">Nav neviena ieraksta</h3>
+              <p style="font-size: 0.9rem; max-width: 300px; margin: 0 auto;">Šai dienai vēl nav pievienots neviens notikums. Sāc rakstīt savu stāstu jau tagad!</p>
+            </div>
+          `;
+          
+          addPromptContainer.innerHTML = `
+            <a href="add-entry.html?date=${targetDateString}" class="btn btn-primary">
+              <i class="fas fa-plus"></i> Pievienot pirmo ierakstu
+            </a>
+          `;
+          return;
+        }
+
+        // Draw timeline items
+        timelineWrapper.innerHTML = "";
+
+        dayEntries.forEach(entry => {
+          const timelineItem = document.createElement("div");
+          timelineItem.className = "timeline-item";
+
+          // Icon indicator by time of day
+          let timeIcon = "☀️";
+          let badgeClass = "diena";
+          if (entry.timeOfDay === "rīts") {
+            timeIcon = "🌅";
+            badgeClass = "morning";
+          } else if (entry.timeOfDay === "vakars") {
+            timeIcon = "🌙";
+            badgeClass = "vakars";
+          }
+
+          // Build item structure
+          timelineItem.innerHTML = `
+            <div class="timeline-badge ${badgeClass}" title="${entry.timeOfDay}">
+              <span>${timeIcon}</span>
+            </div>
+            <div class="timeline-content glass-panel interactive" id="card-${entry.id}">
+              <div class="entry-card-header">
+                <div class="entry-meta-top">
+                  <span class="entry-time-tag">${entry.timeOfDay}</span>
+                  ${entry.location ? `<span class="entry-detail-item" style="font-size: 0.75rem;"><i class="fas fa-location-dot"></i> ${entry.location}</span>` : ''}
+                </div>
+                <span class="entry-emotion-display" title="${entry.emotion}">${entry.emotion || ''}</span>
+              </div>
+              <h3 class="entry-title">${entry.title}</h3>
+              
+              <div class="entry-details-row">
+                ${entry.weather ? `<span class="entry-detail-item"><i class="fas fa-cloud-sun"></i> ${entry.weather}</span>` : ''}
+              </div>
+
+              <!-- Truncated description that toggles expansion -->
+              <p class="entry-description truncated" id="desc-${entry.id}">${entry.description || ''}</p>
+              
+              <!-- Tag Badges -->
+              <div class="entry-tags" id="tags-${entry.id}"></div>
+
+              <!-- Photos Grid -->
+              <div class="entry-gallery" id="gallery-${entry.id}"></div>
+
+              <!-- Action button bar (reveals fully expanded) -->
+              <div class="entry-actions" style="display: none;" id="actions-${entry.id}">
+                <button class="btn btn-secondary edit-btn" data-id="${entry.id}">
+                  <i class="fas fa-edit"></i> Labot
+                </button>
+                <button class="btn btn-danger delete-btn" data-id="${entry.id}">
+                  <i class="fas fa-trash-alt"></i> Dzēst
+                </button>
+              </div>
+            </div>
+          `;
+
+          // Inject tags
+          const tagsContainer = timelineItem.querySelector(`#tags-${entry.id}`);
+          if (entry.tags && entry.tags.length > 0) {
+            entry.tags.forEach(t => {
+              const tagSpan = document.createElement("span");
+              tagSpan.className = "tag-badge";
+              tagSpan.textContent = t;
+              tagsContainer.appendChild(tagSpan);
+            });
+          }
+
+          // Inject photos
+          const galleryContainer = timelineItem.querySelector(`#gallery-${entry.id}`);
+          if (entry.photos && entry.photos.length > 0) {
+            entry.photos.forEach(photoUrl => {
+              const img = document.createElement("img");
+              img.className = "entry-photo";
+              img.src = photoUrl;
+              img.alt = "Ieraksta fotoattēls";
+              img.addEventListener("click", (e) => {
+                e.stopPropagation(); // prevent card expand toggle click
+                openLightbox(photoUrl);
+              });
+              galleryContainer.appendChild(img);
+            });
+          }
+
+          // Card click listener for expanding full contents
+          const card = timelineItem.querySelector(`#card-${entry.id}`);
+          const desc = timelineItem.querySelector(`#desc-${entry.id}`);
+          const actions = timelineItem.querySelector(`#actions-${entry.id}`);
+
+          card.addEventListener("click", () => {
+            const isExpanded = !desc.classList.contains("truncated");
+            if (isExpanded) {
+              desc.classList.add("truncated");
+              actions.style.display = "none";
+            } else {
+              desc.classList.remove("truncated");
+              actions.style.display = "flex";
+            }
+          });
+
+          // Wire action buttons
+          const editBtn = timelineItem.querySelector(".edit-btn");
+          const deleteBtn = timelineItem.querySelector(".delete-btn");
+
+          editBtn.addEventListener("click", (e) => {
+            e.stopPropagation(); // Stop click expanding card
+            window.location.href = `add-entry.html?edit=${entry.id}`;
+          });
+
+          deleteBtn.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            if (confirm("Vai tiešām vēlaties dzēst šo ierakstu neatgriezeniski?")) {
+              try {
+                deleteBtn.disabled = true;
+                deleteBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Dzēš...';
+                await deleteEntry(entry.id);
+                showToast("Ieraksts veiksmīgi dzēsts!", "success");
+                setTimeout(() => loadDayTimeline(), 600); // short delay to reload timeline
+              } catch (err) {
+                deleteBtn.disabled = false;
+                deleteBtn.innerHTML = '<i class="fas fa-trash-alt"></i> Dzēst';
+                showToast("Dzēšanas kļūda: " + err.message, "error");
+              }
+            }
+          });
+
+          timelineWrapper.appendChild(timelineItem);
+        });
+
+        // Add extra button to append new cards for the day
+        addPromptContainer.innerHTML = `
+          <a href="add-entry.html?date=${targetDateString}" class="btn btn-primary">
+            <i class="fas fa-plus"></i> Pievienot vēl vienu notikumu
+          </a>
+        `;
+
+      } catch (error) {
+        console.error("Failed to load timeline entries:", error);
+        timelineWrapper.innerHTML = '<div style="text-align: center; color: var(--danger); padding: 3rem;"><i class="fas fa-exclamation-triangle fa-2x"></i> <p style="margin-top:0.5rem;">Kļūda ielādējot dienas hroniku.</p></div>';
+      }
+    }
+  </script>
+</body>
+</html>

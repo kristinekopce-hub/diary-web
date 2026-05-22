@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="lv" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kalendārs — DienaGrāmata</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script>
+    // Quick inline execution to prevent theme flicker
+    const savedTheme = localStorage.getItem('dg_theme') || 'dark';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+  </script>
+</head>
+<body>
+
+  <header class="app-header glass-panel">
+    <a href="calendar.html" class="logo-section">
+      <span class="logo-icon">📖</span>
+      <span class="logo-text">DienaGrāmata</span>
+    </a>
+    <div class="header-controls">
+      <div id="user-badge" class="user-profile-badge">
+        <img id="user-photo" src="" alt="Avatar" class="user-avatar">
+        <span id="user-name" style="font-weight: 500;">...</span>
+      </div>
+      <button id="theme-toggle" class="icon-btn" aria-label="Pārslēgt tēmu">
+        <i class="fas fa-moon"></i>
+      </button>
+      <button id="logout-header-btn" class="icon-btn" title="Iziet">
+        <i class="fas fa-sign-out-alt"></i>
+      </button>
+    </div>
+  </header>
+
+  <main class="app-container wide">
+    
+    <!-- Mode warning banner for local storage -->
+    <div id="storage-warning" style="display:none;"></div>
+
+    <div class="calendar-layout">
+      <!-- Left side: Calendar Grid -->
+      <section class="glass-panel">
+        <div class="calendar-header-actions">
+          <h2 class="calendar-title" id="calendar-month-year">Mēnesis Gads</h2>
+          <div class="month-nav">
+            <button id="prev-month-btn" class="icon-btn" aria-label="Iepriekšējais mēnesis">
+              <i class="fas fa-chevron-left"></i>
+            </button>
+            <button id="next-month-btn" class="icon-btn" aria-label="Nākamais mēnesis">
+              <i class="fas fa-chevron-right"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="calendar-grid" id="calendar-grid-container">
+          <!-- Calendar headers (Mon-Sun) and days will be dynamically injected here -->
+        </div>
+      </section>
+
+      <!-- Right side: Sidebar statistics -->
+      <aside class="glass-panel analytics-card">
+        <h3 style="font-family: 'Outfit', sans-serif; font-size: 1.25rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem; margin-bottom: 0.25rem;">
+          <i class="fas fa-chart-pie" style="color: var(--primary-color);"></i> Mēneša statistika
+        </h3>
+        
+        <div class="analytic-metric">
+          <div class="metric-icon"><i class="fas fa-book"></i></div>
+          <div class="metric-details">
+            <h4>Kopā ierakstu</h4>
+            <p id="stat-total-entries">0</p>
+          </div>
+        </div>
+
+        <div class="analytic-metric">
+          <div class="metric-icon"><i class="fas fa-face-smile"></i></div>
+          <div class="metric-details">
+            <h4>Biežākā emocija</h4>
+            <p id="stat-dominant-emotion">Nav datu</p>
+          </div>
+        </div>
+
+        <div class="analytic-metric" style="flex-direction: column; align-items: flex-start; gap: 0.5rem; padding: 0.75rem;">
+          <div style="display:flex; align-items:center; gap: 1rem; width: 100%;">
+            <div class="metric-icon"><i class="fas fa-tags"></i></div>
+            <div class="metric-details">
+              <h4>Aktīvie tagi</h4>
+            </div>
+          </div>
+          <div id="stat-active-tags" class="entry-tags" style="margin-top: 0.25rem; width: 100%;">
+            <span style="color: var(--text-dimmed); font-size: 0.8rem;">Nav aktīvu tagu</span>
+          </div>
+        </div>
+
+        <!-- Quick actions -->
+        <a href="add-entry.html" class="btn btn-primary" style="margin-top: 0.5rem;">
+          <i class="fas fa-plus"></i> Jauns ieraksts
+        </a>
+      </aside>
+    </div>
+  </main>
+
+  <!-- Bottom Navigation Bar -->
+  <nav class="bottom-nav">
+    <a href="add-entry.html" class="nav-item">
+      <span class="nav-emoji">📓</span>
+      <span>Jauns ieraksts</span>
+    </a>
+    <a href="calendar.html" class="nav-item active">
+      <span class="nav-emoji">📅</span>
+      <span>Kalendārs</span>
+    </a>
+    <a href="archive.html" class="nav-item">
+      <span class="nav-emoji">📁</span>
+      <span>Arhīvs</span>
+    </a>
+  </nav>
+
+  <script type="module">
+    import { onAuthStateChange, logout } from "./auth.js";
+    import { getEntriesForMonth } from "./db.js";
+    import { isFirebaseConfigured } from "./firebase-config.js";
+
+    let currentUser = null;
+    let currentDate = new Date(); // Tracks currently viewed year & month
+
+    // Theme toggle matching index
+    const themeToggleBtn = document.getElementById("theme-toggle");
+    const themeIcon = themeToggleBtn.querySelector("i");
+    
+    function updateThemeUI(theme) {
+      themeIcon.className = theme === "light" ? "fas fa-sun" : "fas fa-moon";
+    }
+
+    updateThemeUI(localStorage.getItem('dg_theme') || 'dark');
+
+    themeToggleBtn.addEventListener("click", () => {
+      const currentTheme = document.documentElement.getAttribute("data-theme");
+      const newTheme = currentTheme === "light" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", newTheme);
+      localStorage.setItem("dg_theme", newTheme);
+      updateThemeUI(newTheme);
+    });
+
+    // Render mode banner
+    const warningDiv = document.getElementById("storage-warning");
+    if (!isFirebaseConfigured) {
+      warningDiv.style.display = "block";
+      warningDiv.className = "demo-banner";
+      warningDiv.style.marginBottom = "1.5rem";
+      warningDiv.innerHTML = `
+        <span><i class="fas fa-info-circle"></i> Bezsaistes režīms. Dati tiek saglabāti pārlūkā. Konfigurējiet <code>firebase-config.js</code> mākoņa sinhronizācijai.</span>
+      `;
+    }
+
+    // Authenticate and load calendar
+    onAuthStateChange((user) => {
+      if (!user) {
+        window.location.href = "index.html";
+      } else {
+        currentUser = user;
+        document.getElementById("user-name").textContent = user.displayName ? user.displayName.split(" ")[0] : "Lietotājs";
+        document.getElementById("user-photo").src = user.photoURL || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80";
+        
+        renderCalendar();
+      }
+    });
+
+    document.getElementById("logout-header-btn").addEventListener("click", (e) => {
+      e.preventDefault();
+      if(confirm("Vai tiešām vēlaties izrakstīties?")) {
+        logout();
+      }
+    });
+
+    // Month Navigation Listeners
+    document.getElementById("prev-month-btn").addEventListener("click", () => {
+      currentDate.setMonth(currentDate.getMonth() - 1);
+      renderCalendar();
+    });
+
+    document.getElementById("next-month-btn").addEventListener("click", () => {
+      currentDate.setMonth(currentDate.getMonth() + 1);
+      renderCalendar();
+    });
+
+    // Main calendar rendering engine
+    async function renderCalendar() {
+      if (!currentUser) return;
+
+      const year = currentDate.getFullYear();
+      const month = currentDate.getMonth() + 1; // JS month is 0-indexed, we want 1-12
+
+      const latvianMonths = [
+        "Janvāris", "Februāris", "Marts", "Aprīlis", "Maijs", "Jūnijs",
+        "Jūlijs", "Augusts", "Septembris", "Oktobris", "Novembris", "Decembris"
+      ];
+
+      // Update Month title
+      document.getElementById("calendar-month-year").textContent = `${latvianMonths[currentDate.getMonth()]} ${year}`;
+
+      const gridContainer = document.getElementById("calendar-grid-container");
+      gridContainer.innerHTML = '<div style="grid-column: span 7; text-align: center; padding: 2rem;"><i class="fas fa-spinner fa-spin fa-2x" style="color: var(--primary-color);"></i></div>';
+
+      try {
+        // Fetch all entries for this month from the DB (Firebase / Local fallback)
+        const monthEntries = await getEntriesForMonth(currentUser.uid, year, month);
+        
+        // Group entries by day of month (1-31) for quick lookup
+        const dayMap = {};
+        monthEntries.forEach(entry => {
+          // entry.date is YYYY.MM.DD
+          const dayParts = entry.date.split(".");
+          const dayNum = parseInt(dayParts[2]);
+          if (!dayMap[dayNum]) dayMap[dayNum] = [];
+          dayMap[dayNum].push(entry);
+        });
+
+        // Compute grid days
+        gridContainer.innerHTML = "";
+
+        // Insert weekday headers
+        const weekdays = ["Pr", "Ot", "Tr", "Ce", "Pk", "Se", "Sv"];
+        weekdays.forEach(day => {
+          const header = document.createElement("div");
+          header.className = "weekday-header";
+          header.textContent = day;
+          gridContainer.appendChild(header);
+        });
+
+        // Calendar date math
+        const firstDayOfMonth = new Date(year, month - 1, 1);
+        let startingDayOfWeek = firstDayOfMonth.getDay(); // 0 is Sun, 1 is Mon...
+        // Map Sun-Sat (0-6) to Mon-Sun (0-6)
+        startingDayOfWeek = (startingDayOfWeek === 0) ? 6 : startingDayOfWeek - 1;
+
+        const totalDaysInMonth = new Date(year, month, 0).getDate();
+
+        // Empty items before the first day of month
+        for (let i = 0; i < startingDayOfWeek; i++) {
+          const emptyDay = document.createElement("div");
+          emptyDay.className = "calendar-day empty";
+          gridContainer.appendChild(emptyDay);
+        }
+
+        const today = new Date();
+        const isCurrentMonthAndYear = (today.getFullYear() === year && today.getMonth() === currentDate.getMonth());
+
+        // Fill days of the month
+        for (let day = 1; day <= totalDaysInMonth; day++) {
+          const dayCard = document.createElement("div");
+          dayCard.className = "calendar-day";
+          
+          if (isCurrentMonthAndYear && today.getDate() === day) {
+            dayCard.classList.add("today");
+          }
+
+          // Build ISO style display date e.g. "2026.05.21"
+          const displayDate = `${year}.${String(month).padStart(2, '0')}.${String(day).padStart(2, '0')}`;
+          
+          // Day number element
+          const dayNumLabel = document.createElement("span");
+          dayNumLabel.className = "day-number";
+          dayNumLabel.textContent = day;
+          dayCard.appendChild(dayNumLabel);
+
+          // Emojis container
+          const emojisTray = document.createElement("div");
+          emojisTray.className = "day-emotions";
+
+          const entriesForThisDay = dayMap[day] || [];
+          if (entriesForThisDay.length > 0) {
+            // Sort entries chronologically by time segment to match
+            const segments = { "rīts": 1, "diena": 2, "vakars": 3 };
+            entriesForThisDay.sort((a,b) => (segments[a.timeOfDay] || 2) - (segments[b.timeOfDay] || 2));
+            
+            // Show emotional emojis
+            entriesForThisDay.forEach(e => {
+              if (e.emotion) {
+                const emSpan = document.createElement("span");
+                emSpan.style.fontSize = "0.95rem";
+                emSpan.style.margin = "0 1px";
+                emSpan.title = `${e.timeOfDay}: ${e.title}`;
+                emSpan.textContent = e.emotion;
+                emojisTray.appendChild(emSpan);
+              }
+            });
+          }
+          dayCard.appendChild(emojisTray);
+
+          // Click handler to redirect to daily detail page
+          dayCard.addEventListener("click", () => {
+            window.location.href = `day.html?date=${displayDate}`;
+          });
+
+          gridContainer.appendChild(dayCard);
+        }
+
+        // Calculate and update Sidebar Statistics
+        updateStatistics(monthEntries);
+
+      } catch (error) {
+        console.error("Error drawing calendar month:", error);
+        gridContainer.innerHTML = '<div style="grid-column: span 7; text-align: center; color: var(--danger); padding: 2rem;"><i class="fas fa-exclamation-circle fa-2x"></i> <p style="margin-top:0.5rem;">Kļūda ielādējot datus.</p></div>';
+      }
+    }
+
+    function updateStatistics(entries) {
+      // 1. Total entries
+      document.getElementById("stat-total-entries").textContent = entries.length;
+
+      // 2. Dominant emotion
+      const emotionCounts = {};
+      const tagCounts = {};
+
+      entries.forEach(e => {
+        if (e.emotion) {
+          emotionCounts[e.emotion] = (emotionCounts[e.emotion] || 0) + 1;
+        }
+        if (e.tags && Array.isArray(e.tags)) {
+          e.tags.forEach(t => {
+            tagCounts[t] = (tagCounts[t] || 0) + 1;
+          });
+        }
+      });
+
+      // Find max emotion
+      let dominantEmotion = "Nav datu";
+      let maxEmotionCount = 0;
+      for (const [emoji, count] of Object.entries(emotionCounts)) {
+        if (count > maxEmotionCount) {
+          maxEmotionCount = count;
+          dominantEmotion = `${emoji} (${count}x)`;
+        }
+      }
+      document.getElementById("stat-dominant-emotion").innerHTML = dominantEmotion;
+
+      // 3. Active tags cloud
+      const tagsContainer = document.getElementById("stat-active-tags");
+      tagsContainer.innerHTML = "";
+
+      const sortedTags = Object.entries(tagCounts).sort((a,b) => b[1] - a[1]);
+      if (sortedTags.length > 0) {
+        sortedTags.forEach(([tag, count]) => {
+          const badge = document.createElement("span");
+          badge.className = "tag-badge";
+          badge.innerHTML = `${tag} <strong style="opacity: 0.7;">${count}</strong>`;
+          tagsContainer.appendChild(badge);
+        });
+      } else {
+        tagsContainer.innerHTML = '<span style="color: var(--text-dimmed); font-size: 0.8rem;">Šomēnes nav tagu.</span>';
+      }
+    }
+  </script>
+</body>
+</html>
