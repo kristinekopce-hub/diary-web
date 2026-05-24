@@ -1,4 +1,5 @@
 import { useState } from "react";
+import PhotoUpload from "./PhotoUpload";
 import { db } from "../firebase/config";
 import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import { auth } from "../firebase/config";
@@ -12,11 +13,11 @@ function EntryForm() {
   const [emocija, setEmocija] = useState("😊");
   const [tagi, setTagi] = useState([]);
   const [saglabats, setSaglabats] = useState(false);
+  const [bildes, setBildes] = useState([]);
 
   const visiTagi = ["Darbs", "Sports", "Ceļojums", "Ģimene", "Ikdiena"];
   const emocijas = ["😊", "😢", "😡", "😴", "🤩", "😰", "🥳"];
 
-  // Pievieno vai noņem tagu
   const mainTagu = (tags) => {
     if (tagi.includes(tags)) {
       setTagi(tagi.filter((t) => t !== tags));
@@ -25,7 +26,6 @@ function EntryForm() {
     }
   };
 
-  // Saglabā ierakstu
   const saglabat = async () => {
     if (!apraksts || !datums) {
       alert("Lūdzu aizpildi datumu un aprakstu!");
@@ -42,7 +42,7 @@ function EntryForm() {
       location: vieta,
       emotion: emocija,
       tags: tagi,
-      photos: [],
+      photos: bildes.map(b => b.url),
       createdAt: serverTimestamp(),
     });
 
@@ -51,6 +51,7 @@ function EntryForm() {
     setLaiks("");
     setVieta("");
     setTagi([]);
+    setBildes([]);
     setTimeout(() => setSaglabats(false), 3000);
   };
 
@@ -58,7 +59,6 @@ function EntryForm() {
     <div style={{ maxWidth: "500px", margin: "20px auto", padding: "20px" }}>
       <h2>Jauns ieraksts</h2>
 
-      {/* Datums */}
       <div style={{ marginBottom: "15px" }}>
         <label>Datums:</label><br />
         <input type="date" value={datums}
@@ -66,7 +66,6 @@ function EntryForm() {
           style={{ width: "100%", padding: "8px" }} />
       </div>
 
-      {/* Laika posms */}
       <div style={{ marginBottom: "15px" }}>
         <label>Laika posms:</label><br />
         {["rīts", "diena", "vakars"].map((l) => (
@@ -79,7 +78,6 @@ function EntryForm() {
         ))}
       </div>
 
-      {/* Apraksts */}
       <div style={{ marginBottom: "15px" }}>
         <label>Apraksts:</label><br />
         <textarea value={apraksts}
@@ -87,7 +85,6 @@ function EntryForm() {
           rows={4} style={{ width: "100%", padding: "8px" }} />
       </div>
 
-      {/* Laika apstākļi */}
       <div style={{ marginBottom: "15px" }}>
         <label>Laika apstākļi:</label><br />
         <input type="text" value={laiks}
@@ -96,7 +93,6 @@ function EntryForm() {
           style={{ width: "100%", padding: "8px" }} />
       </div>
 
-      {/* Vieta */}
       <div style={{ marginBottom: "15px" }}>
         <label>Vieta:</label><br />
         <input type="text" value={vieta}
@@ -105,7 +101,6 @@ function EntryForm() {
           style={{ width: "100%", padding: "8px" }} />
       </div>
 
-      {/* Emocija */}
       <div style={{ marginBottom: "15px" }}>
         <label>Emocija:</label><br />
         {emocijas.map((e) => (
@@ -118,7 +113,11 @@ function EntryForm() {
         ))}
       </div>
 
-      {/* Tagi */}
+      <PhotoUpload 
+        entryId={datums} 
+        onPhotosChange={setBildes} 
+      />
+
       <div style={{ marginBottom: "15px" }}>
         <label>Tagi:</label><br />
         {visiTagi.map((t) => (
@@ -131,7 +130,6 @@ function EntryForm() {
         ))}
       </div>
 
-      {/* Poga */}
       <button onClick={saglabat}
         style={{ padding: "10px 20px", fontSize: "16px", cursor: "pointer" }}>
         Saglabāt ierakstu
@@ -141,4 +139,5 @@ function EntryForm() {
     </div>
   );
 }
+
 export default EntryForm;
